@@ -1,0 +1,1051 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BAW 会话面板</title>
+<style>
+:root {
+  --bg: #f6f7f9; --panel: #ffffff; --line: #e3e6ea; --text: #1d2125; --muted: #6b737c;
+  --accent: #c99400; --accent-ink: #1d2125; --ok: #1f9d55; --warn: #c27c0e; --bad: #d64545; --info: #2f6fdb;
+  --code: #f1f3f5; --radius: 8px;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #111417; --panel: #1a1e22; --line: #2b3137; --text: #e6e8ea; --muted: #8b949e;
+    --accent: #f0b90b; --code: #22272d; }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif;
+  background: var(--bg); color: var(--text); }
+header { display: flex; align-items: center; gap: 12px; padding: 12px 20px; border-bottom: 1px solid var(--line);
+  background: var(--panel); }
+header h1 { font-size: 16px; margin: 0; font-weight: 600; }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--bad); display: inline-block; }
+.dot.on { background: var(--ok); }
+.muted { color: var(--muted); }
+main { display: grid; grid-template-columns: 300px 1fr; min-height: calc(100vh - 53px); }
+aside { border-right: 1px solid var(--line); background: var(--panel); display: flex; flex-direction: column; }
+.new { display: flex; gap: 6px; padding: 12px; border-bottom: 1px solid var(--line); }
+.list { overflow-y: auto; flex: 1; }
+.item { padding: 10px 14px; border-bottom: 1px solid var(--line); cursor: pointer; }
+.item:hover { background: var(--code); }
+.item.sel { background: var(--code); box-shadow: inset 3px 0 0 var(--accent); }
+.item .row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.item .name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.badge { font-size: 12px; padding: 1px 8px; border-radius: 999px; border: 1px solid currentColor; white-space: nowrap; }
+.b-active { color: var(--ok); } .b-signedOut { color: var(--muted); } .b-awaitingScan, .b-connecting { color: var(--info); }
+.b-expired { color: var(--warn); } .b-error { color: var(--bad); }
+.spin { display: inline-block; width: 10px; height: 10px; border: 2px solid var(--info); border-right-color: transparent;
+  border-radius: 50%; animation: r 0.8s linear infinite; vertical-align: -1px; }
+@keyframes r { to { transform: rotate(360deg); } }
+section.detail { padding: 20px; min-width: 0; }
+.empty { color: var(--muted); padding: 40px; text-align: center; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; margin-bottom: 16px; }
+.head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.head h2 { margin: 0; font-size: 18px; }
+.head .actions { margin-left: auto; display: flex; gap: 6px; flex-wrap: wrap; }
+button { font: inherit; padding: 6px 12px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel);
+  color: var(--text); cursor: pointer; white-space: nowrap; flex-shrink: 0; }
+button:hover { border-color: var(--muted); }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+button.danger { color: var(--bad); }
+button:disabled { opacity: 0.5; cursor: not-allowed; }
+input, select, textarea { font: inherit; padding: 6px 8px; border-radius: 6px; border: 1px solid var(--line);
+  background: var(--bg); color: var(--text); min-width: 0; width: 100%; }
+textarea { font-family: ui-monospace, Menlo, monospace; font-size: 12px; min-height: 60px; }
+.tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--line); margin-bottom: 16px; flex-wrap: wrap; }
+.tab { padding: 8px 14px; border: none; border-bottom: 2px solid transparent; border-radius: 0; background: none; }
+.tab.on { border-bottom-color: var(--accent); font-weight: 600; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px 14px; }
+label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
+.btns { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+pre { background: var(--code); padding: 10px; border-radius: 6px; overflow: auto; max-height: 360px; font-size: 12px; margin: 12px 0 0; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+th { color: var(--muted); font-weight: 500; }
+td.num { text-align: right; font-variant-numeric: tabular-nums; }
+.mono { font-family: ui-monospace, Menlo, monospace; font-size: 12px; word-break: break-all; }
+.qr { display: flex; gap: 20px; align-items: center; flex-wrap: wrap; }
+.qr svg { width: 200px; height: 200px; background: #fff; border-radius: 6px; }
+.pair { font-size: 28px; letter-spacing: 4px; font-family: ui-monospace, Menlo, monospace; }
+.confirm { border: 1px solid var(--accent); border-radius: var(--radius); padding: 12px; margin-top: 12px; }
+.err { color: var(--bad); }
+.log { font-family: ui-monospace, Menlo, monospace; font-size: 12px; }
+.log div { padding: 3px 0; border-bottom: 1px dashed var(--line); }
+#toast { position: fixed; right: 16px; bottom: 16px; display: flex; flex-direction: column; gap: 8px; z-index: 9; }
+#toast div { background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--info);
+  padding: 8px 12px; border-radius: 6px; max-width: 360px; box-shadow: 0 2px 8px rgba(0,0,0,.12); }
+#toast div.bad { border-left-color: var(--bad); }
+#auth { max-width: 420px; margin: 80px auto; }
+/* 页面内对话框（内嵌浏览器里原生 confirm / prompt 不可用） */
+.modal { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: flex; align-items: center; justify-content: center; z-index: 10; padding: 16px; }
+.modal .card { width: 100%; max-width: 400px; margin: 0; }
+.modal h3 { margin: 0 0 8px; font-size: 16px; }
+.modal p { margin: 0 0 12px; color: var(--muted); white-space: pre-wrap; }
+/* 资产页 */
+.summary { display: flex; gap: 28px; align-items: flex-end; flex-wrap: wrap; }
+.summary .k { font-size: 12px; color: var(--muted); }
+.total { font-size: 28px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.2; }
+.up { color: var(--ok); } .down { color: var(--bad); }
+.chainbar { display: flex; height: 8px; border-radius: 4px; overflow: hidden; margin-top: 14px; background: var(--code); }
+.chainbar span { display: block; height: 100%; cursor: pointer; }
+.legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; margin-top: 8px; color: var(--muted); }
+.legend span { cursor: pointer; } .legend i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 5px; }
+.toolbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 18px 0 10px; }
+.toolbar input[type=search] { width: 240px; }
+.chip { padding: 3px 10px; border-radius: 999px; font-size: 12px; }
+.chip.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.toggles { display: flex; gap: 14px; flex-wrap: wrap; margin-bottom: 8px; }
+label.toggle { flex-direction: row; align-items: center; gap: 5px; color: var(--text); font-size: 12px; cursor: pointer; }
+label.toggle input { width: auto; margin: 0; }
+.tablewrap { overflow-x: auto; }
+tr:hover td { background: var(--code); }
+th button.sort { border: none; background: none; padding: 0; color: var(--muted); font-weight: 500; }
+th button.sort.on { color: var(--text); }
+.tok { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.tok img, .tok .ava { width: 26px; height: 26px; border-radius: 50%; flex: none; background: var(--code); }
+.tok .ava { display: inline-flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 600; color: var(--muted); }
+.tok .nm { min-width: 0; }
+.tok .nm .sub { max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--muted); }
+.sym { font-weight: 600; max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: inline-block; vertical-align: bottom; }
+.tag { font-size: 11px; padding: 0 6px; border-radius: 4px; border: 1px solid currentColor; margin-left: 4px; vertical-align: 1px; }
+.b-warn { color: var(--warn); } .b-bad { color: var(--bad); } .b-mute { color: var(--muted); }
+.mini { padding: 2px 8px; font-size: 12px; }
+a { color: var(--info); }
+td.acts { white-space: nowrap; text-align: right; }
+details summary { cursor: pointer; color: var(--muted); margin: 16px 0 8px; }
+/* 左侧会话操作 */
+.item-acts { display: none; gap: 4px; flex-wrap: wrap; margin-top: 8px; }
+.item.sel .item-acts, .item:hover .item-acts { display: flex; }
+/* 顶部地址 */
+.addrs { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.addr { display: flex; align-items: center; gap: 8px; background: var(--code); border-radius: 6px; padding: 4px 6px 4px 10px; font-size: 12px; min-width: 0; }
+.addr .k { color: var(--muted); white-space: nowrap; }
+.addr .mono { word-break: break-all; }
+/* 兑换 */
+.swapbox { display: flex; flex-direction: column; gap: 12px; margin-top: 16px; max-width: 680px; }
+.picks { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.picks .sep { font-size: 12px; color: var(--muted); align-self: center; margin-left: 6px; }
+.hint { font-size: 12px; color: var(--muted); margin-top: 4px; min-height: 18px; }
+.quick { border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; margin-bottom: 18px; }
+.amt-tools { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
+@media (max-width: 760px) { .col-price, .col-chg, .acts .copy { display: none; } .tok .nm .sub { max-width: 120px; } .toolbar input[type=search] { width: 100%; } }
+@media (max-width: 760px) {
+  main { grid-template-columns: 1fr; }
+  aside { border-right: none; border-bottom: 1px solid var(--line); max-height: 40vh; }
+  section.detail { padding: 16px; }
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>BAW 会话面板</h1>
+  <span class="dot" id="conn"></span><span class="muted" id="connText">未连接</span>
+  <span class="muted" style="margin-left:auto" id="summary"></span>
+</header>
+
+<div id="auth" class="card" hidden>
+  <h2 style="margin-top:0">需要访问令牌</h2>
+  <p class="muted">令牌在服务启动时打印，也保存在数据目录的 <code>token</code> 文件中。</p>
+  <input id="tokenInput" placeholder="访问令牌">
+  <div class="btns"><button class="primary" id="tokenBtn">连接</button></div>
+</div>
+
+<main id="app" hidden>
+  <aside>
+    <div class="new">
+      <input id="newLabel" placeholder="新会话名称（可选）">
+      <button class="primary" id="newBtn">新建</button>
+    </div>
+    <div class="list" id="list"></div>
+  </aside>
+  <section class="detail" id="detail"><div class="empty">选择或新建一个会话</div></section>
+</main>
+<div id="toast"></div>
+
+<script>
+"use strict";
+const NATIVE = "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee";
+const CHAINS = [["56", "BSC"], ["1", "Ethereum"], ["8453", "Base"], ["CT_501", "Solana"], ["42161", "Arbitrum"], ["137", "Polygon"], ["4663", "Robinhood"], ["5042", "ARC"]];
+const EVM_NATIVE = "0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE";
+// 兑换页快捷选择的常用代币；第一个是原生币
+const COMMON_TOKENS = {
+  "56": [["BNB", EVM_NATIVE], ["USDT", "0x55d398326f99059fF775485246999027B3197955"], ["USDC", "0x8AC76a51cc950d9822D68b83fE1Ad97B32Cd580d"],
+    ["U", "0xcE24439F2D9C6a2289F741120FE202248B666666"], ["USD1", "0x8d0D000Ee44948FC98c9B98A4FA4921476f08B0d"]],
+  "CT_501": [["SOL", "So11111111111111111111111111111111111111111"], ["USDT", "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB"],
+    ["USDC", "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"]],
+  "1": [["ETH", EVM_NATIVE], ["USDT", "0xdAC17F958D2ee523a2206206994597C13D831ec7"], ["USDC", "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48"]],
+  "8453": [["ETH", EVM_NATIVE], ["USDC", "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"]],
+  "42161": [["ETH", EVM_NATIVE], ["USDT", "0xFd086bC7CD5C481DCC9C85ebE478A1C0b69FCbb9"], ["USDC", "0xaf88d065e77c8cC2239327C5EDb3A432268e5831"]],
+  "137": [["POL", EVM_NATIVE], ["USDT", "0xc2132d05d31c914a87c6611c10748aeb04b58e8f"], ["USDC", "0x3c499c542cef5e3811e1192ce70d8cc03d5c3359"]],
+  "4663": [["ETH", EVM_NATIVE], ["USDG", "0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168"], ["USDE", "0x5d3a1Ff2b6BAb83b63cd9AD0787074081a52ef34"]],
+  "5042": [["Native", EVM_NATIVE]],
+};
+// 卖原生币时的默认目标（链上主流稳定币）；其他代币默认卖成原生币，见 sellTarget
+const SELL_TARGET = { "56": "USDT", "1": "USDT", "8453": "USDC", "CT_501": "USDT", "42161": "USDT", "137": "USDT", "4663": "USDG" };
+const nativeOf = (chain) => (COMMON_TOKENS[chain] || [["", EVM_NATIVE]])[0][1];
+const sameAddr = (a, b) => !!a && !!b && a.toLowerCase() === b.toLowerCase();
+const STATE_TEXT = { signedOut: "未登录", awaitingScan: "等待扫码", connecting: "连接中", active: "已登录", expired: "已过期", error: "错误" };
+
+const CHAIN_NAMES = { "1": "Ethereum", "56": "BSC", "8453": "Base", "CT_501": "Solana", "4663": "Robinhood", "5042": "ARC", "137": "Polygon", "42161": "Arbitrum" };
+const CHAIN_COLORS = { "56": "#f0b90b", "1": "#627eea", "8453": "#0052ff", "CT_501": "#14c784", "137": "#8247e5", "42161": "#28a0f0", "4663": "#c7d93a", "5042": "#9aa0a6" };
+const chainName = (c) => CHAIN_NAMES[c] || c;
+const SWAP_CHAINS = new Set(CHAINS.map(([id]) => id));
+// 余额接口返回的 icon 是相对路径
+const ICON_HOST = "https://bin.bnbstatic.com";
+
+const st = { sessions: new Map(), selected: null, tab: "assets", logs: new Map(), results: {}, pending: {},
+  assetQ: "", assetChain: "all", assetLoading: new Set() };
+
+// 资产列表的筛选偏好，仅存本浏览器
+const PREF_DEFAULTS = { hideZero: true, hideDust: false, hideRisky: true, sort: "value", dir: -1 };
+const prefs = (() => { try { return { ...PREF_DEFAULTS, ...JSON.parse(localStorage.getItem("baw-assets") || "{}") }; } catch { return { ...PREF_DEFAULTS }; } })();
+const savePrefs = () => { try { localStorage.setItem("baw-assets", JSON.stringify(prefs)); } catch {} };
+let token = null, polling = null, online = false;
+
+// ---------- 工具 ----------
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const short = (a) => a && a.length > 14 ? a.slice(0, 6) + "…" + a.slice(-4) : (a || "");
+const fmtTime = (ms) => ms ? new Date(ms).toLocaleString() : "-";
+function toast(msg, bad) {
+  const d = document.createElement("div"); d.textContent = msg; if (bad) d.className = "bad";
+  $("toast").appendChild(d); setTimeout(() => d.remove(), 5000);
+}
+
+/**
+ * 页面内对话框，替代 confirm / prompt：Claude 应用内置浏览器里 confirm 直接返回 false、prompt 会抛错。
+ * 有 input 时 resolve 输入内容（取消为 null），否则 resolve true / false。
+ */
+function ask({ title, message = "", input, ok = "确定", danger = false }) {
+  return new Promise((resolve) => {
+    const m = document.createElement("div");
+    m.className = "modal";
+    m.innerHTML = `<div class="card" role="dialog" aria-modal="true"><h3>${esc(title)}</h3>${message ? `<p>${esc(message)}</p>` : ""}
+      ${input !== undefined ? `<input value="${esc(input)}">` : ""}
+      <div class="btns"><button class="${danger ? "danger" : "primary"}" data-ok>${esc(ok)}</button><button data-cancel>取消</button></div></div>`;
+    const field = m.querySelector("input");
+    const done = (v) => { m.remove(); document.removeEventListener("keydown", onKey, true); resolve(v); };
+    const accept = () => done(field ? field.value.trim() || null : true);
+    const onKey = (e) => {
+      if (e.key === "Escape") { e.stopPropagation(); done(field ? null : false); }
+      if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); accept(); }
+    };
+    m.addEventListener("click", (e) => {
+      e.stopPropagation(); // 不让全局点击处理器把对话框里的点击当成面板操作
+      if (e.target.closest("[data-ok]")) accept();
+      else if (e.target.closest("[data-cancel]") || e.target === m) done(field ? null : false);
+    });
+    document.addEventListener("keydown", onKey, true);
+    document.body.appendChild(m);
+    (field || m.querySelector("[data-ok]")).focus();
+    field?.select();
+  });
+}
+
+// ---------- 连接 ----------
+function readToken() {
+  const m = location.hash.match(/token=([^&]+)/);
+  if (m) { token = decodeURIComponent(m[1]); try { sessionStorage.setItem("baw-token", token); } catch {} history.replaceState(null, "", location.pathname); }
+  if (!token) { try { token = sessionStorage.getItem("baw-token"); } catch {} }
+}
+
+// HTTP 接口：POST /rpc，Bearer 令牌；会话状态靠轮询 session.list（等待扫码 / 有操作在途时更频繁）
+async function send(method, session, params) {
+  let res;
+  try {
+    res = await fetch("/rpc", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ method, session, params }),
+    });
+  } catch (e) { setOnline(false); throw new Error("无法连接服务：" + e.message); }
+  const msg = await res.json().catch(() => ({ ok: false, error: { code: "NETWORK_ERROR", message: `HTTP ${res.status}` } }));
+  setOnline(true);
+  if (res.status === 401) authFailed(msg.error?.message || "unauthorized");
+  if (method !== "session.list") pollSoon();
+  if (msg.ok) return msg.result;
+  throw Object.assign(new Error(msg.error.message), msg.error);
+}
+
+function setOnline(on) {
+  if (on === online) return;
+  online = on;
+  $("conn").classList.toggle("on", on); $("connText").textContent = on ? "已连接" : "连接失败，重试中…";
+}
+
+function authFailed(message) {
+  try { sessionStorage.removeItem("baw-token"); } catch {}
+  token = null; clearTimeout(polling); polling = null;
+  $("auth").hidden = false; $("app").hidden = true; toast("认证失败：" + message, true);
+}
+
+async function connect() {
+  try { applySessions(await send("session.list")); } catch { if (!token) return; }
+  if (!token) return;
+  $("auth").hidden = true; $("app").hidden = false;
+  if (st.selected && !st.sessions.has(st.selected)) st.selected = null;
+  render(); schedulePoll();
+}
+
+// 用最新快照更新本地状态：登录成功 / 出错提示，lastOp 变化记入日志
+let lastSnapshot = "";
+function applySessions(list) {
+  // 轮询结果没变就不重绘，避免点击时 DOM 被替换
+  const snapshot = JSON.stringify(list);
+  if (snapshot === lastSnapshot) return;
+  lastSnapshot = snapshot;
+  const next = new Map(list.map((s) => [s.id, s]));
+  for (const s of next.values()) {
+    const prev = st.sessions.get(s.id);
+    if (prev && prev.state.kind !== "active" && s.state.kind === "active") toast(`${s.label} 登录成功`);
+    if (s.state.kind === "error" && prev && prev.state.kind !== "error") toast(`${s.label}：${s.state.message}`, true);
+    const op = s.lastOp, last = (st.logs.get(s.id) || [])[0];
+    if (op && (!last || last.at !== op.at || last.method !== op.method)) {
+      const l = st.logs.get(s.id) || []; l.unshift(op); st.logs.set(s.id, l.slice(0, 200));
+    }
+  }
+  if (st.selected && !next.has(st.selected)) st.selected = null;
+  st.sessions = next;
+  scheduleRender();
+}
+
+function pollDelay() {
+  const busy = [...st.sessions.values()].some((s) => s.inflight > 0 || ["awaitingScan", "connecting"].includes(s.state.kind));
+  return busy ? 700 : 3000;
+}
+
+function schedulePoll(delay = pollDelay()) {
+  clearTimeout(polling);
+  if (!token) return;
+  polling = setTimeout(async () => {
+    try { applySessions(await send("session.list")); } catch {}
+    schedulePoll(online ? pollDelay() : 2000);
+  }, delay);
+}
+
+function pollSoon() { if (token) schedulePoll(150); }
+
+let rq = false;
+function scheduleRender() { if (!rq) { rq = true; requestAnimationFrame(() => { rq = false; render(); }); } }
+
+// ---------- 渲染 ----------
+function render() {
+  renderList();
+  // 表单区域正在输入时只刷新状态头部，避免覆盖用户输入
+  const active = document.activeElement;
+  if (active && $("detail").contains(active) && /INPUT|SELECT|TEXTAREA/.test(active.tagName)) { renderHead(); return; }
+  renderDetail();
+}
+
+function renderList() {
+  const arr = [...st.sessions.values()];
+  const n = (k) => arr.filter((s) => s.state.kind === k).length;
+  $("summary").textContent = `共 ${arr.length} 个会话 · 已登录 ${n("active")} · 执行中 ${arr.reduce((a, s) => a + s.inflight, 0)}`;
+  $("list").innerHTML = arr.map((s) => {
+    const k = s.state.kind;
+    const evm = s.addresses.find((a) => a.binanceChainId === "56") || s.addresses[0];
+    const last = s.lastOp ? `${s.lastOp.method} ${s.lastOp.ok ? "✓" : "✗"} · ${s.lastOp.elapsedMs}ms` : "无操作";
+    return `<div class="item ${st.selected === s.id ? "sel" : ""}" data-id="${esc(s.id)}">
+      <div class="row"><span class="name">${esc(s.label)}</span><span class="badge b-${k}">${STATE_TEXT[k] || k}</span></div>
+      <div class="row muted"><span class="mono">${esc(short(evm?.address) || s.id)}</span>
+        <span>${s.inflight ? `<span class="spin"></span> ${s.inflight}` : ""}</span></div>
+      <div class="muted" style="font-size:12px">${esc(last)}</div>
+      <div class="item-acts">${sessionActs(s)}</div></div>`;
+  }).join("") || `<div class="empty">暂无会话</div>`;
+}
+
+function sessionActs(s) {
+  const k = s.state.kind;
+  const main = k === "active" ? `<button class="mini" data-act="refresh">刷新</button><button class="mini" data-act="logout">退出</button>`
+    : k === "awaitingScan" || k === "connecting" ? `<button class="mini" data-act="cancelLogin">取消登录</button>`
+    : `<button class="mini primary" data-act="login">扫码登录</button>`;
+  return `${main}<button class="mini" data-act="rename">重命名</button><button class="mini danger" data-act="remove">删除</button>`;
+}
+
+/** EVM 各链地址相同，合并成一行。 */
+function addrGroups(s) {
+  const groups = new Map();
+  s.addresses.forEach((a) => {
+    const key = a.address.startsWith("0x") ? a.address.toLowerCase() : a.address;
+    if (!groups.has(key)) groups.set(key, { address: a.address, chains: [] });
+    groups.get(key).chains.push(chainName(a.binanceChainId));
+  });
+  return [...groups.values()];
+}
+
+function cur() { return st.sessions.get(st.selected); }
+
+function headHtml(s) {
+  const k = s.state.kind;
+  let extra = "";
+  if (k === "active") extra = `<span class="muted">会话到期 ${fmtTime(s.state.sessionExpireTime)} · 无操作登出 ${fmtTime(s.state.inactiveSignOutTime)}</span>`;
+  if (k === "error") extra = `<span class="err">${esc(s.state.message)}</span>`;
+  return `<div class="head"><h2>${esc(s.label)}</h2><span class="badge b-${k}">${STATE_TEXT[k] || k}</span>
+    ${s.inflight ? `<span class="muted"><span class="spin"></span> ${s.inflight} 个操作进行中</span>` : ""}
+    <span class="muted mono" style="margin-left:auto">${esc(s.id)}</span></div>
+    <div style="margin-top:6px">${extra}</div>
+    ${s.addresses.length ? `<div class="addrs">${addrGroups(s).map((g) => `<div class="addr">
+      <span class="k" title="${esc(g.chains.join(" / "))}">${g.chains.length > 1 ? `EVM（${g.chains.length} 条链）` : esc(g.chains[0])}</span>
+      <span class="mono">${esc(g.address)}</span><button class="mini" data-copy="${esc(g.address)}">复制</button></div>`).join("")}
+      <button class="mini" data-op="address" title="重新获取地址">刷新地址</button></div>` : ""}
+    ${k === "awaitingScan" ? `<div class="qr" style="margin-top:12px">${s.state.qrSvg}
+      <div><div class="muted">用 Binance App 扫码，并核对配对码</div><div class="pair">${esc(s.state.pairingCode)}</div>
+      <div class="muted">二维码 ${fmtTime(s.state.expireAt)} 过期</div>
+      <div class="mono" style="margin-top:8px"><a href="${esc(s.state.qrCodeUrl)}" target="_blank" rel="noopener noreferrer">打开登录链接</a></div></div></div>` : ""}`;
+}
+
+function renderHead() { const s = cur(); const h = $("head"); if (s && h) h.innerHTML = headHtml(s); }
+
+const TABS = [["assets", "资产"], ["swap", "兑换"], ["limit", "限价单"], ["contract", "合约调用"], ["query", "订单 / 交易"], ["log", "日志"]];
+
+function renderDetail() {
+  const s = cur();
+  if (!s) { $("detail").innerHTML = `<div class="empty">选择或新建一个会话</div>`; return; }
+  const body = s.state.kind === "active" || st.tab === "log" ? tabBody(s) : `<div class="empty">登录后可操作</div>`;
+  $("detail").innerHTML = `<div class="card" id="head">${headHtml(s)}</div>
+    <div class="card"><div class="tabs">${TABS.map(([k, t]) => `<button class="tab ${st.tab === k ? "on" : ""}" data-tab="${k}">${t}</button>`).join("")}</div>
+    <div id="tabBody">${body}</div></div>`;
+  restoreForm();
+  if (st.tab === "swap") refreshSwapDynamic();
+  if (st.tab === "contract") refreshQuick();
+}
+
+const chainSel = (name, v = "56") => `<select name="${name}">${CHAINS.map(([id, n]) => `<option value="${id}" ${id === v ? "selected" : ""}>${n} (${id})</option>`).join("")}</select>`;
+const field = (label, inner) => `<label>${label}${inner}</label>`;
+const inp = (name, ph = "", v = "") => `<input name="${name}" placeholder="${esc(ph)}" value="${esc(v)}">`;
+const out = (key) => { const r = st.results[st.selected + key]; return r ? (r.err ? `<pre class="err">${esc(r.err)}</pre>` : `<pre>${esc(JSON.stringify(r.data, null, 2))}</pre>`) : ""; };
+
+function tabBody(s) {
+  const p = st.pending[s.id] || {};
+  switch (st.tab) {
+    case "assets": return assetsTab(s);
+    case "swap": {
+      const chain = formCache[s.id + "f-swap"]?.chainId || "56";
+      const res = st.results[s.id + "balance"];
+      if (!res && !st.assetLoading.has(s.id)) queueMicrotask(() => loadBalance(s.id));
+      return `<form id="f-swap"><div class="grid">
+        ${field("链", chainSel("chainId", chain))}${field("滑点 %", inp("slippage", "auto 或 0-100", "auto"))}
+        ${field("Gas 档位", `<select name="gasLevel"><option>MEDIUM</option><option>LOW</option><option>HIGH</option></select>`)}
+        ${field("MEV 保护（仅 ETH/BSC/SOL）", `<select name="mev"><option value="true">开</option><option value="false">关</option></select>`)}</div>
+        <div class="swapbox">
+          ${tokenField("fromToken", "卖出代币", nativeOf(chain))}
+          <div><button type="button" class="mini" data-flip>⇅ 交换方向</button></div>
+          ${tokenField("toToken", "买入代币", "")}
+          ${field("卖出数量", inp("amount", "如 0.1"))}
+          <div class="amt-tools" id="amt-tools"></div>
+        </div>
+        <div class="btns"><button type="button" data-op="quote">获取报价</button>
+          <button type="button" class="primary" id="sellAllBtn" data-op="sellAll">一键卖出</button></div></form>
+        ${p.swap ? `<div class="confirm"><b>确认兑换</b><div class="muted">卖出 ${esc(p.swap.quote.fromCoinAmount)} ${esc(p.swap.quote.fromCoinSymbol)} → 约 ${esc(p.swap.quote.toCoinAmount)} ${esc(p.swap.quote.toCoinSymbol)}
+          · 手续费 ${esc(p.swap.quote.feeDetail?.rateFiatValue ?? "-")} USD · Gas ≈ ${esc(p.swap.quote.gasDetails?.gasFeeInUsd ?? "-")} USD</div>
+          ${gasNote(s.id, p.swap.params.chainId, p.swap.quote)}
+          <div class="btns"><button class="primary" data-op="swapExec">确认执行</button><button data-op="swapDrop">取消</button></div></div>` : ""}
+        ${out("swap")}`;
+    }
+    case "limit":
+      return `<form id="f-limit"><div class="grid">
+        ${field("链", chainSel("chainId"))}${field("方向", `<select name="side"><option>BUY</option><option>SELL</option></select>`)}
+        ${field("fromToken", inp("fromToken", "合约地址", NATIVE))}${field("toToken", inp("toToken", "合约地址"))}
+        ${field("数量 amount", inp("amount"))}${field("触发价 USD", inp("triggerPrice"))}
+        ${field("滑点 %", inp("slippage", "", "auto"))}
+        </div><div class="btns"><button type="button" class="primary" data-op="limitPlace">下限价单</button>
+        <button type="button" data-op="limitList">查询限价单</button></div>
+        <div class="grid" style="margin-top:12px">${field("strategyId", inp("strategyId"))}</div>
+        <div class="btns"><button type="button" class="danger" data-op="limitCancel">撤销</button></div></form>${out("limit")}`;
+    case "contract":
+      if (!st.results[s.id + "balance"] && !st.assetLoading.has(s.id)) queueMicrotask(() => loadBalance(s.id));
+      return `${quickForm(s)}<form id="f-contract"><div class="grid">
+        ${field("链", chainSel("chainId"))}${field("to 合约地址", inp("to"))}${field("value (wei)", inp("value", "可选"))}
+        ${field("gasLimit", inp("gasLimit", "可选 21000-15000000"))}</div>
+        ${field("inputData (calldata)", `<textarea name="inputData" placeholder="0x..."></textarea>`)}
+        ${field("unsignedTx（仅 Solana，base64）", `<textarea name="unsignedTx"></textarea>`)}
+        <div class="btns"><button type="button" data-op="ccPreview">预览（模拟）</button></div></form>
+        ${p.cc ? ccConfirm(p.cc) : ""}${out("contract")}`;
+    case "query":
+      return `<form id="f-query"><div class="grid">${field("链", chainSel("chainId"))}${field("txHash", inp("txHash"))}${field("市价单 orderId", inp("orderId"))}</div>
+        <div class="btns"><button type="button" data-op="txStatus">交易状态</button><button type="button" data-op="marketOrders">市价单</button>
+        <button type="button" data-op="historyPending">在途交易</button><button type="button" data-op="historyConfirmed">历史交易</button></div></form>${out("query")}`;
+    case "log": {
+      const l = st.logs.get(s.id) || [];
+      return `<div class="log">${l.map((e) => `<div><span class="muted">${new Date(e.at).toLocaleTimeString()}</span> ${e.ok ? "✓" : "✗"} ${esc(e.method)} <span class="muted">${e.elapsedMs}ms</span>
+        ${e.error ? `<span class="err">${esc(e.error.code)} ${esc(e.error.message)}</span>` : ""}</div>`).join("") || "<div class='muted'>打开面板以来暂无操作</div>"}</div>`;
+    }
+  }
+}
+
+// ---------- 兑换：快捷选择 / 一键卖出 ----------
+function tokenField(name, label, def) {
+  return `<div>${field(label, `<input name="${name}" placeholder="合约地址，或点下方快捷选择" value="${esc(def)}">`)}
+    <div class="hint" id="hint-${name}"></div><div class="picks" id="picks-${name}"></div></div>`;
+}
+
+const heldOn = (sid, chain) => assetRows(sid).filter((r) => r.t.binanceChainId === chain && r.bal > 0 && !r.risky)
+  .sort((a, b) => b.value - a.value);
+
+/** 地址 → 代币信息：先查常用列表，再查持仓。 */
+function tokenInfo(sid, chain, addr) {
+  if (!addr) return null;
+  const held = assetRows(sid).find((r) => r.t.binanceChainId === chain && sameAddr(r.t.contractAddress, addr));
+  const common = (COMMON_TOKENS[chain] || []).find(([, a]) => sameAddr(a, addr));
+  if (!held && !common) return null;
+  // row 只在有余额时给出，零余额与"无持仓"同样处理
+  return { symbol: common?.[0] || held.t.symbol, row: held?.bal > 0 ? held : null, native: sameAddr(addr, nativeOf(chain)) };
+}
+
+function sellTarget(chain, fromAddr) {
+  const list = COMMON_TOKENS[chain] || [];
+  // 默认卖成原生币：真实账户里已验证成功的卖出路径是 代币 → BNB
+  if (!sameAddr(list[0]?.[1], fromAddr)) return list[0];
+  return list.find(([sym]) => sym === SELL_TARGET[chain]);
+}
+
+/** 确认框里的 Gas 支付说明（报价的 gasAccount）。 */
+function gasNote(sid, chain, quote) {
+  const acct = quote.gasAccount;
+  if (!acct) return "";
+  const info = tokenInfo(sid, chain, acct);
+  const sym = info?.symbol || (sameAddr(acct, quote.fromTokenId) ? quote.fromCoinSymbol : sameAddr(acct, quote.toTokenId) ? quote.toCoinSymbol : short(acct));
+  return `<div class="muted">Gas 由 ${esc(sym)} 支付${info?.row ? `（余额 ${fmtNum(info.row.t.balance)}）` : ""}</div>`;
+}
+
+/** 按百分比取余额，十进制字符串运算避免浮点误差，并截断到代币精度。 */
+function pctOf(balance, pct, decimals = 18) {
+  let b = String(balance);
+  if (/e/i.test(b)) b = Number(b).toFixed(decimals);
+  const [i, f = ""] = b.split(".");
+  const frac = f.slice(0, decimals);
+  const n = (BigInt(i + frac) * BigInt(pct)) / 100n;
+  const str = n.toString().padStart(frac.length + 1, "0");
+  const out = frac.length ? `${str.slice(0, -frac.length)}.${str.slice(-frac.length)}` : str;
+  return out.includes(".") ? out.replace(/0+$/, "").replace(/\.$/, "") : out;
+}
+
+function swapForm() {
+  const f = $("f-swap");
+  return f ? { f, chain: f.elements.chainId.value, from: f.elements.fromToken.value.trim(), to: f.elements.toToken.value.trim() } : null;
+}
+
+/** 刷新兑换表单里的提示、快捷选择和按钮，不重建表单（不打断输入）。 */
+function refreshSwapDynamic() {
+  const sf = swapForm(); if (!sf) return;
+  const sid = st.selected, { chain, from, to } = sf;
+  const loaded = !!st.results[sid + "balance"]?.data;
+  const chips = (name, cur) => {
+    const common = (COMMON_TOKENS[chain] || []).map(([sym, a]) =>
+      `<button type="button" class="chip ${sameAddr(a, cur) ? "on" : ""}" data-pick="${name}|${esc(a)}">${esc(sym)}</button>`).join("");
+    const held = heldOn(sid, chain).filter((r) => !(COMMON_TOKENS[chain] || []).some(([, a]) => sameAddr(a, r.t.contractAddress))).slice(0, 8)
+      .map((r) => `<button type="button" class="chip ${sameAddr(r.t.contractAddress, cur) ? "on" : ""}" data-pick="${name}|${esc(r.t.contractAddress)}"
+        title="${esc(r.t.name)} ${fmtUsd(r.value)}">${esc(r.t.symbol)}</button>`).join("");
+    return common + (held ? `<span class="sep">持仓</span>${held}` : "");
+  };
+  $("picks-fromToken").innerHTML = chips("fromToken", from);
+  $("picks-toToken").innerHTML = chips("toToken", to);
+  const hint = (addr) => {
+    if (!addr) return "";
+    const info = tokenInfo(sid, chain, addr);
+    if (!info) return `<span class="b-warn">未识别的代币，请核对地址</span>`;
+    const bal = info.row ? ` · 余额 ${fmtNum(info.row.t.balance)}${info.row.value ? `（${fmtUsd(info.row.value)}）` : ""}` : loaded ? " · 余额 0" : "";
+    return `<b>${esc(info.symbol)}</b>${info.native ? "（原生币）" : ""}${bal}`;
+  };
+  $("hint-fromToken").innerHTML = hint(from);
+  $("hint-toToken").innerHTML = hint(to);
+
+  const fi = tokenInfo(sid, chain, from);
+  const row = fi?.row;
+  $("amt-tools").innerHTML = row
+    ? `可用 ${fmtNum(row.t.balance)} ${esc(row.t.symbol)}${[25, 50, 75, 100].map((p) => `<button type="button" class="mini" data-pct="${p}">${p === 100 ? "全部" : p + "%"}</button>`).join("")}
+       ${fi.native ? `<span class="b-warn">原生币需留一些付 Gas</span>` : ""}`
+    : !loaded ? `<span class="spin"></span> 余额加载中` : from ? "该代币无余额" : "";
+  const btn = $("sellAllBtn");
+  const target = sellTarget(chain, from);
+  btn.textContent = row && target ? `一键卖出全部 → ${target[0]}` : "一键卖出";
+  btn.disabled = !row || !target || (sameAddr(target[1], from));
+}
+
+/** 作废兑换页上待确认的报价；返回是否有东西被作废。 */
+function dropSwapPending() {
+  const p = st.pending[st.selected];
+  if (!p?.swap) return false;
+  delete p.swap;
+  return true;
+}
+
+function setSwapField(name, value) {
+  const sf = swapForm(); if (!sf) return;
+  sf.f.elements[name].value = value;
+  if (name === "fromToken") sf.f.elements.amount.value = "";
+  if (dropSwapPending()) { formData("f-swap"); renderDetail(); return; }
+  formData("f-swap");
+  refreshSwapDynamic();
+}
+
+// ---------- 资产 ----------
+const SUBSCRIPT = "₀₁₂₃₄₅₆₇₈₉";
+/** 数量 / 价格：≥1 千分位；极小值用 0.0₅123 形式，避免一长串 0。 */
+function fmtNum(x) {
+  const n = Number(x);
+  if (!isFinite(n) || x === null || x === "") return "-";
+  if (n === 0) return "0";
+  const a = Math.abs(n);
+  if (a >= 1) return n.toLocaleString("en-US", { maximumFractionDigits: a >= 1000 ? 2 : 4 });
+  const m = a.toFixed(30).match(/^0\.(0*)(\d{1,4})/);
+  const zeros = m[1].length, digits = m[2].replace(/0+$/, "");
+  const body = zeros >= 4 ? `0.0${[...String(zeros)].map((d) => SUBSCRIPT[d]).join("")}${digits}` : `0.${m[1]}${digits}`;
+  return (n < 0 ? "-" : "") + body;
+}
+function fmtUsd(n) {
+  if (!n) return "$0";
+  if (Math.abs(n) < 0.01) return n > 0 ? "<$0.01" : ">-$0.01";
+  return (n < 0 ? "-$" : "$") + Math.abs(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+const fmtPct = (p) => (isFinite(p) ? `${p > 0 ? "+" : ""}${p.toFixed(2)}%` : "-");
+
+function assetRows(sid) {
+  const list = st.results[sid + "balance"]?.data?.tokenList || [];
+  return list.map((t) => {
+    const bal = Number(t.balance) || 0, price = Number(t.price) || 0, chg = t.percentChange24h == null ? NaN : Number(t.percentChange24h);
+    return { t, bal, price, chg, value: bal * price, risky: t.riskLevel === "HIGH" };
+  });
+}
+
+function filterAssets(rows) {
+  const q = st.assetQ.trim().toLowerCase();
+  const hidden = { zero: 0, dust: 0, risky: 0 };
+  const shown = rows.filter((r) => {
+    if (st.assetChain !== "all" && r.t.binanceChainId !== st.assetChain) return false;
+    if (q && ![r.t.symbol, r.t.name, r.t.contractAddress].some((f) => String(f || "").toLowerCase().includes(q))) return false;
+    if (prefs.hideZero && r.bal === 0) { hidden.zero++; return false; }
+    if (prefs.hideRisky && r.risky) { hidden.risky++; return false; }
+    if (prefs.hideDust && r.value < 1) { hidden.dust++; return false; }
+    return true;
+  });
+  const key = { value: (r) => r.value, chg: (r) => (isFinite(r.chg) ? r.chg : -Infinity), price: (r) => r.price, bal: (r) => r.bal, sym: (r) => r.t.symbol.toLowerCase() }[prefs.sort];
+  shown.sort((a, b) => {
+    const x = key(a), y = key(b);
+    return (x < y ? -1 : x > y ? 1 : 0) * prefs.dir || a.t.symbol.localeCompare(b.t.symbol);
+  });
+  return { shown, hidden };
+}
+
+function assetsTab(s) {
+  const res = st.results[s.id + "balance"];
+  const loading = st.assetLoading.has(s.id);
+  if (!res && !loading) queueMicrotask(() => loadBalance(s.id));
+  const updated = res?.at ? `更新于 ${new Date(res.at).toLocaleTimeString()}` : "";
+  return `<div class="btns" style="margin:0 0 16px">
+      <button data-op="balance" ${loading ? "disabled" : ""}>${loading ? `<span class="spin"></span> 加载中` : "刷新余额"}</button>
+      <button data-op="settings">限额 / 设置</button><span class="muted" style="align-self:center">${updated}</span></div>
+    ${res?.err ? `<pre class="err">${esc(res.err)}</pre>` : ""}
+    ${res?.data ? `<div id="assetSummary">${assetSummary(s.id)}</div>
+      <div class="toolbar"><input type="search" id="assetSearch" placeholder="搜索代币名称 / 合约地址" value="${esc(st.assetQ)}"></div>
+      <div id="assetBody">${assetBody(s.id)}</div>` : loading ? `<div class="empty"><span class="spin"></span> 正在加载资产…</div>` : ""}
+    ${out("settings")}`;
+}
+
+function assetSummary(sid) {
+  const rows = assetRows(sid);
+  const total = rows.reduce((a, r) => a + r.value, 0);
+  // 由各代币 24h 涨跌幅反推昨日估值
+  const prev = rows.reduce((a, r) => a + (isFinite(r.chg) && r.chg > -100 ? r.value / (1 + r.chg / 100) : r.value), 0);
+  const diff = total - prev, pct = prev ? (diff / prev) * 100 : NaN;
+  const held = rows.filter((r) => r.bal > 0).length;
+  const byChain = {};
+  rows.forEach((r) => { byChain[r.t.binanceChainId] = (byChain[r.t.binanceChainId] || 0) + r.value; });
+  const chains = Object.entries(byChain).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
+  return `<div class="summary">
+      <div><div class="k">总资产估值</div><div class="total">${fmtUsd(total)}</div></div>
+      <div><div class="k">24h 变化</div><div class="${diff > 0 ? "up" : diff < 0 ? "down" : ""}">${fmtUsd(diff)}（${fmtPct(pct)}）</div></div>
+      <div><div class="k">持有代币</div><div>${held} / ${rows.length}</div></div></div>
+    ${total > 0 ? `<div class="chainbar">${chains.map(([c, v]) => `<span data-chainf="${esc(c)}" title="${esc(chainName(c))} ${fmtUsd(v)}"
+        style="width:${(v / total) * 100}%;background:${CHAIN_COLORS[c] || "#9aa0a6"}"></span>`).join("")}</div>
+      <div class="legend">${chains.map(([c, v]) => `<span data-chainf="${esc(c)}"><i style="background:${CHAIN_COLORS[c] || "#9aa0a6"}"></i>${esc(chainName(c))} ${fmtUsd(v)} · ${((v / total) * 100).toFixed(1)}%</span>`).join("")}</div>` : ""}`;
+}
+
+function assetBody(sid) {
+  const rows = assetRows(sid);
+  const { shown, hidden } = filterAssets(rows);
+  const counts = {};
+  rows.forEach((r) => { counts[r.t.binanceChainId] = (counts[r.t.binanceChainId] || 0) + 1; });
+  const chip = (id, label) => `<button class="chip ${st.assetChain === id ? "on" : ""}" data-chainf="${esc(id)}">${esc(label)}</button>`;
+  const th = (key, label, cls = "") => `<th class="${cls}"><button class="sort ${prefs.sort === key ? "on" : ""}" data-sort="${key}">${label}${prefs.sort === key ? (prefs.dir < 0 ? " ↓" : " ↑") : ""}</button></th>`;
+  const toggle = (k, label) => `<label class="toggle"><input type="checkbox" data-pref="${k}" ${prefs[k] ? "checked" : ""}>${label}</label>`;
+  const hiddenTotal = hidden.zero + hidden.dust + hidden.risky;
+  return `<div class="toolbar" style="margin-top:0">${chip("all", `全部 ${rows.length}`)}
+      ${Object.entries(counts).sort((a, b) => b[1] - a[1]).map(([c, n]) => chip(c, `${chainName(c)} ${n}`)).join("")}</div>
+    <div class="toggles">${toggle("hideZero", "隐藏零余额")}${toggle("hideDust", "隐藏小于 $1")}${toggle("hideRisky", "隐藏高风险代币")}
+      <span class="muted" style="font-size:12px">显示 ${shown.length} 个${hiddenTotal ? `，已隐藏 ${hiddenTotal} 个 <a href="#" data-showall>全部显示</a>` : ""}</span></div>
+    ${shown.length ? `<div class="tablewrap"><table><thead><tr>${th("sym", "代币")}${th("bal", "余额", "num")}${th("price", "价格", "num col-price")}${th("chg", "24h", "num col-chg")}${th("value", "价值", "num")}<th></th></tr></thead>
+      <tbody>${shown.map(assetRow).join("")}</tbody></table></div>`
+      : `<div class="empty">没有符合条件的资产</div>`}`;
+}
+
+function assetRow(r) {
+  const t = r.t;
+  const letter = esc([...(t.symbol || "?")][0].toUpperCase());
+  const icon = t.icon
+    ? `<img src="${esc(t.icon.startsWith("http") ? t.icon : ICON_HOST + t.icon)}" alt="" loading="lazy" referrerpolicy="no-referrer"
+        data-letter="${letter}" onerror="iconFail(this)">`
+    : `<span class="ava">${letter}</span>`;
+  const risk = t.riskLevel === "HIGH" ? `<span class="tag b-bad">高风险</span>` : t.riskLevel === "MID" ? `<span class="tag b-warn">中风险</span>` : "";
+  const closed = t.status === "CLOSE" ? `<span class="tag b-mute">已下架</span>` : "";
+  const native = t.contractAddress?.toLowerCase() === NATIVE;
+  const canSwap = r.bal > 0 && t.status !== "CLOSE" && SWAP_CHAINS.has(t.binanceChainId);
+  return `<tr>
+    <td><div class="tok">${icon}<div class="nm"><div><span class="sym" title="${esc(t.symbol)}">${esc(t.symbol)}</span>${risk}${closed}</div>
+      <div class="sub" title="${esc(t.name)}">${esc(chainName(t.binanceChainId))} · ${native ? "原生币" : esc(short(t.contractAddress))}</div></div></div></td>
+    <td class="num" title="${esc(t.balance)}">${fmtNum(t.balance)}</td>
+    <td class="num col-price" title="${esc(t.price ?? "")}">${t.price == null ? "-" : "$" + fmtNum(t.price)}</td>
+    <td class="num col-chg ${r.chg > 0 ? "up" : r.chg < 0 ? "down" : ""}">${fmtPct(r.chg)}</td>
+    <td class="num">${fmtUsd(r.value)}</td>
+    <td class="acts">${native ? "" : `<button class="mini copy" data-copy="${esc(t.contractAddress)}" title="复制合约地址">复制</button>`}
+      ${canSwap ? `<button class="mini" data-swapfrom="${esc(t.binanceChainId)}|${esc(t.contractAddress)}">兑换</button>` : ""}
+      ${canSwap && !native ? `<button class="mini" data-sellall="${esc(t.binanceChainId)}|${esc(t.contractAddress)}" title="经 DEX 全部卖出">卖出</button>` : ""}</td></tr>`;
+}
+
+async function loadBalance(sid) {
+  if (st.assetLoading.has(sid)) return;
+  st.assetLoading.add(sid);
+  if (st.selected === sid && st.tab === "assets") renderDetail();
+  try {
+    st.results[sid + "balance"] = { data: await send("wallet.balance", sid, {}), at: Date.now() };
+  } catch (e) {
+    st.results[sid + "balance"] = { err: `${e.code || ""} ${e.message}`, at: Date.now() };
+  } finally {
+    st.assetLoading.delete(sid);
+    if (st.selected === sid && st.tab === "assets") renderDetail();
+    if (st.selected === sid && st.tab === "swap") refreshSwapDynamic();
+  }
+}
+
+function iconFail(img) {
+  const a = document.createElement("span"); a.className = "ava"; a.textContent = img.dataset.letter; img.replaceWith(a);
+}
+
+/** 只重绘列表部分，不打断搜索框输入。 */
+function refreshAssets() {
+  const b = $("assetBody");
+  if (b) b.innerHTML = assetBody(st.selected); else renderDetail();
+}
+
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); }
+  catch {
+    const ta = document.createElement("textarea"); ta.value = text; document.body.appendChild(ta); ta.select();
+    document.execCommand("copy"); ta.remove();
+  }
+  toast(`已复制 ${short(text)}`);
+}
+
+// ---------- 合约调用：快捷函数 ----------
+// 常用被授权合约（spender）
+const SPENDERS = {
+  "56": [["PancakeSwap V2 Router", "0x10ED43C718714eb63d5aA57B78B54704E256024E"], ["OpenFour 内盘", "0xebe7b6C1089D9F72aD07f34E36d898e44E5e27f3"]],
+};
+const MAX_UINT256 = (1n << 256n) - 1n;
+// 快捷函数：生成 ERC-20 calldata，填入下方表单后走同样的 预览 → 确认 流程
+const QUICK_FNS = {
+  approve: { label: "授权代币 approve", selector: "0x095ea7b3", amount: true },
+  revoke: { label: "撤销授权（approve 0）", selector: "0x095ea7b3", amount: false },
+};
+
+const word = (hex) => hex.padStart(64, "0");
+function encAddr(name, a) {
+  if (!/^0x[0-9a-fA-F]{40}$/.test(a)) throw new Error(`${name} 不是有效的 EVM 地址`);
+  return word(a.slice(2).toLowerCase());
+}
+/** 人类可读数量 → 最小单位（字符串运算，不经浮点）。 */
+function toUnits(amount, decimals) {
+  if (!/^\d+(\.\d+)?$/.test(amount)) throw new Error("数量格式不对");
+  const [i, f = ""] = amount.split(".");
+  if (f.length > decimals) throw new Error(`小数位超过代币精度 ${decimals}`);
+  const n = BigInt(i + f.padEnd(decimals, "0"));
+  if (n > MAX_UINT256) throw new Error("数量过大");
+  return n;
+}
+
+function quickForm(s) {
+  const q = formCache[s.id + "f-quick"] || {};
+  const fn = QUICK_FNS[q.fn] || QUICK_FNS.approve;
+  return `<form id="f-quick" class="quick"><b>快捷函数</b><div class="grid">
+    ${field("函数", `<select name="fn">${Object.entries(QUICK_FNS).map(([k, f]) => `<option value="${k}">${f.label}</option>`).join("")}</select>`)}
+    ${field("链", chainSel("chainId", q.chainId || "56"))}</div>
+    <div class="swapbox">
+      <div>${field("代币合约", inp("token", "ERC-20 合约地址，或点下方快捷选择"))}<div class="hint" id="qhint-token"></div><div class="picks" id="qpicks-token"></div></div>
+      <div>${field("被授权地址 spender", inp("spender", "合约地址"))}<div class="hint" id="qhint-spender"></div><div class="picks" id="qpicks-spender"></div></div>
+      ${fn.amount ? `<div class="grid">${field("数量（留空 = 无限）", inp("amount", "如 100"))}${field("精度 decimals", inp("decimals", "持仓代币自动识别"))}</div>` : ""}
+    </div>
+    <div class="btns"><button type="button" class="primary" data-op="quickPreview">生成并预览</button></div></form>`;
+}
+
+/** 刷新快捷函数的提示和快捷选择，不重建表单。 */
+function refreshQuick() {
+  const f = $("f-quick"); if (!f) return;
+  const sid = st.selected, chain = f.elements.chainId.value;
+  const token = f.elements.token.value.trim(), spender = f.elements.spender.value.trim();
+  const chip = (name, label, a, cur, title = "") =>
+    `<button type="button" class="chip ${sameAddr(a, cur) ? "on" : ""}" data-qpick="${name}|${esc(a)}" title="${esc(title)}">${esc(label)}</button>`;
+  const common = (COMMON_TOKENS[chain] || []).slice(1);
+  const held = heldOn(sid, chain).filter((r) => !sameAddr(r.t.contractAddress, nativeOf(chain)) && !common.some(([, a]) => sameAddr(a, r.t.contractAddress))).slice(0, 8);
+  $("qpicks-token").innerHTML = common.map(([sym, a]) => chip("token", sym, a, token)).join("")
+    + (held.length ? `<span class="sep">持仓</span>${held.map((r) => chip("token", r.t.symbol, r.t.contractAddress, token, r.t.name)).join("")}` : "");
+  $("qpicks-spender").innerHTML = (SPENDERS[chain] || []).map(([n, a]) => chip("spender", n, a, spender)).join("");
+  const info = token && tokenInfo(sid, chain, token);
+  const dec = assetRows(sid).find((r) => r.t.binanceChainId === chain && sameAddr(r.t.contractAddress, token))?.t.decimals;
+  $("qhint-token").innerHTML = !token ? "" : info?.native ? `<span class="b-bad">原生币不需要授权</span>`
+    : info ? `<b>${esc(info.symbol)}</b>${info.row ? ` · 余额 ${fmtNum(info.row.t.balance)}` : ""}${dec != null ? ` · 精度 ${dec}` : ""}`
+    : `<span class="b-warn">未识别的代币，请核对地址</span>`;
+  const sp = (SPENDERS[chain] || []).find(([, a]) => sameAddr(a, spender));
+  $("qhint-spender").innerHTML = !spender ? "" : sp ? `<b>${esc(sp[0])}</b>` : `<span class="b-warn">非常用合约，请确认是你要授权的对象</span>`;
+  if (f.elements.decimals && dec != null && !f.elements.decimals.value) f.elements.decimals.placeholder = `${dec}（自动）`;
+}
+
+function buildQuick() {
+  const f = formData("f-quick"), sid = st.selected;
+  const fn = QUICK_FNS[f.fn] || QUICK_FNS.approve;
+  if (f.chainId === "CT_501") throw new Error("Solana 不支持 ERC-20 授权");
+  encAddr("代币合约", f.token);
+  if (sameAddr(f.token, nativeOf(f.chainId))) throw new Error("原生币不需要授权");
+  let units = 0n;
+  if (fn.amount && f.amount) {
+    const held = assetRows(sid).find((r) => r.t.binanceChainId === f.chainId && sameAddr(r.t.contractAddress, f.token))?.t.decimals;
+    const dec = f.decimals !== "" ? Number(f.decimals) : held;
+    if (!Number.isInteger(dec) || dec < 0 || dec > 36) throw new Error("请填写代币精度 decimals");
+    units = toUnits(f.amount, dec);
+  } else if (fn.amount) units = MAX_UINT256;
+  return { chainId: f.chainId, to: f.token, inputData: fn.selector + encAddr("被授权地址", f.spender) + word(units.toString(16)) };
+}
+
+function ccConfirm(c) {
+  const sim = c.preview.simulationResult || {};
+  const changes = sim.balanceChanges || [];
+  const risks = c.preview.risks || {};
+  const riskCount = (risks.riskDetails || []).length + (risks.riskBehaviors || []).length;
+  return `<div class="confirm"><b>确认执行合约调用</b> <span class="muted">requestId ${esc(c.preview.requestId)} · ${fmtTime(c.preview.expiresAt)} 前有效</span>
+    <table style="margin-top:8px"><tr><th>资产变化</th><th class="num">change</th><th>owner</th></tr>
+    ${changes.map((b) => `<tr><td class="mono">${b.contractAddress === NATIVE ? "原生币" : esc(short(b.contractAddress))}</td><td class="num">${esc(b.change)}</td><td class="mono">${esc(short(b.owner))}</td></tr>`).join("") || "<tr><td class='muted'>无资产变化</td></tr>"}</table>
+    <div style="margin-top:6px">${riskCount ? `<span class="err">风险提示 ${riskCount} 项，请查看下方 JSON</span>` : `<span class="muted">无风险提示</span>`}
+    ${c.preview.requireConfirmation ? ` · <b>执行后需在 App 中确认</b>` : ""}</div>
+    <div class="btns"><button class="primary" data-op="ccExec">确认执行</button><button data-op="ccDrop">取消</button></div></div>`;
+}
+
+// 重新渲染后恢复表单内容
+const formCache = {};
+function formData(id) {
+  const f = $(id); if (!f) return {};
+  const o = {}; new FormData(f).forEach((v, k) => { o[k] = String(v).trim(); }); formCache[st.selected + id] = o; return o;
+}
+function restoreForm() {
+  document.querySelectorAll("#tabBody form").forEach((f) => {
+    const o = formCache[st.selected + f.id]; if (!o) return;
+    Object.entries(o).forEach(([k, v]) => { if (f.elements[k]) f.elements[k].value = v; });
+  });
+}
+const clean = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== "" && v != null));
+
+// ---------- 操作 ----------
+async function call(key, method, params) {
+  const sid = st.selected;
+  try {
+    const data = await send(method, sid, params);
+    st.results[sid + key] = { data }; return data;
+  } catch (e) {
+    st.results[sid + key] = { err: `${e.code || ""} ${e.message}${e.backendCode ? ` (backend ${e.backendCode})` : ""}` };
+    toast(`${method} 失败：${e.message}`, true); throw e;
+  } finally { renderDetail(); }
+}
+
+const ops = {
+  balance: () => loadBalance(st.selected),
+  settings: () => call("settings", "wallet.settings", {}),
+  address: () => send("wallet.address", st.selected).then(() => toast("地址已刷新"), (e) => toast(e.message, true)),
+  async quote() {
+    const f = formData("f-swap");
+    const params = clean({ chainId: f.chainId, fromToken: f.fromToken, toToken: f.toToken, amount: f.amount, slippage: f.slippage,
+      gasLevel: f.gasLevel, mev: f.mev === "true" });
+    const quote = await call("swap", "swap.quote", { chainId: params.chainId, fromToken: params.fromToken, toToken: params.toToken, amount: params.amount, slippage: params.slippage });
+    st.pending[st.selected] = { ...st.pending[st.selected], swap: { params, quote } }; renderDetail();
+  },
+  async swapExec() {
+    const p = st.pending[st.selected]?.swap; if (!p) return;
+    delete st.pending[st.selected].swap;
+    const r = await call("swap", "swap.execute", p.params);
+    delete st.results[st.selected + "balance"]; // 余额已变，下次打开资产页重新加载
+    toast(`已提交市价单 ${r.orderId || ""}`);
+  },
+  swapDrop() { delete st.pending[st.selected].swap; renderDetail(); },
+  /** 全部卖出当前 fromToken：数量填满余额，未选买入代币时按 sellTarget 选（通常是原生币），然后报价（仍需确认执行）。 */
+  async sellAll() {
+    const sf = swapForm(); if (!sf) return;
+    const info = tokenInfo(st.selected, sf.chain, sf.from);
+    if (!info?.row) return toast("没有该代币的余额", true);
+    if (info.native && !(await ask({ title: "卖出全部原生币？", message: "之后可能没有余额支付 Gas。", ok: "继续" }))) return;
+    const target = sf.to && !sameAddr(sf.to, sf.from) ? sf.to : sellTarget(sf.chain, sf.from)?.[1];
+    if (!target) return toast("请先选择买入代币", true);
+    sf.f.elements.toToken.value = target;
+    sf.f.elements.amount.value = pctOf(info.row.t.balance, 100, info.row.t.decimals ?? 18);
+    formData("f-swap");
+    await ops.quote();
+  },
+  async limitPlace() {
+    const f = formData("f-limit");
+    if (!(await ask({ title: "确认下限价单", message: `${f.side} ${f.amount}，触发价 $${f.triggerPrice}` }))) return;
+    const { strategyId, ...rest } = f;
+    const r = await call("limit", "limit.place", clean(rest)); toast(`限价单已创建 ${r.strategyId ?? ""}`);
+  },
+  limitList() { const f = formData("f-limit"); return call("limit", "limit.list", clean({ chainId: f.chainId })); },
+  async limitCancel() {
+    const f = formData("f-limit"); if (!f.strategyId) return toast("请填写 strategyId", true);
+    if (!(await ask({ title: "撤销限价单", message: `strategyId ${f.strategyId}`, ok: "撤销", danger: true }))) return;
+    await call("limit", "limit.cancel", { strategyId: Number(f.strategyId) }); toast("已撤销");
+  },
+  async ccPreview() {
+    const f = formData("f-contract");
+    const params = clean({ chainId: f.chainId, to: f.to, value: f.value, inputData: f.inputData, unsignedTx: f.unsignedTx,
+      gasLimit: f.gasLimit ? Number(f.gasLimit) : undefined });
+    const preview = await call("contract", "contract.preview", params);
+    st.pending[st.selected] = { ...st.pending[st.selected], cc: { preview } }; renderDetail();
+  },
+  async ccExec() {
+    const c = st.pending[st.selected]?.cc; if (!c) return;
+    delete st.pending[st.selected].cc;
+    const r = await call("contract", "contract.execute", { requestId: c.preview.requestId });
+    toast(r.status === "PENDING_CONFIRMATION" ? "已提交，请在 Binance App 中确认" : `已广播 ${short(r.txHash)}`);
+  },
+  ccDrop() { delete st.pending[st.selected].cc; renderDetail(); },
+  /** 快捷函数：生成 calldata 填入下方表单，再走普通预览（仍需确认执行）。 */
+  async quickPreview() {
+    let q;
+    try { q = buildQuick(); } catch (e) { return toast(e.message, true); }
+    const f = $("f-contract");
+    f.elements.chainId.value = q.chainId; f.elements.to.value = q.to; f.elements.inputData.value = q.inputData;
+    f.elements.value.value = ""; f.elements.unsignedTx.value = "";
+    await ops.ccPreview();
+  },
+  txStatus() { const f = formData("f-query"); return call("query", "tx.status", { chainId: f.chainId, txHash: f.txHash }); },
+  marketOrders() { const f = formData("f-query"); return call("query", "swap.orders", f.orderId ? { orderId: f.orderId } : { chainId: f.chainId }); },
+  historyPending() { return call("query", "tx.history", { kind: "pending" }); },
+  historyConfirmed() { return call("query", "tx.history", { kind: "confirmed" }); },
+};
+
+const acts = {
+  login: (s) => send("session.login", s.id),
+  cancelLogin: (s) => send("session.cancelLogin", s.id),
+  refresh: (s) => send("wallet.status", s.id),
+  logout: async (s) => (await ask({ title: `退出 ${s.label}？`, ok: "退出" })) && send("session.logout", s.id),
+  rename: async (s) => {
+    const l = await ask({ title: "重命名会话", input: s.label, ok: "保存" });
+    return l && l !== s.label && send("session.rename", s.id, { label: l });
+  },
+  remove: async (s) => (await ask({ title: `删除会话 ${s.label}？`, message: "将同时退出登录，本地保存的会话凭据也会删除。", ok: "删除", danger: true }))
+    && send("session.remove", s.id, { logout: true }),
+};
+
+document.addEventListener("click", async (e) => {
+  // 会话操作按钮在左侧列表项里，按所在列表项确定会话
+  const act = e.target.closest("[data-act]");
+  if (act) {
+    const s = st.sessions.get(act.closest(".item")?.dataset.id || st.selected);
+    if (s) { try { await acts[act.dataset.act](s); } catch (err) { toast(err.message, true); } }
+    return;
+  }
+  const qpick = e.target.closest("[data-qpick]");
+  if (qpick) {
+    const [name, addr] = qpick.dataset.qpick.split("|");
+    const f = $("f-quick"); f.elements[name].value = addr;
+    if (name === "token" && f.elements.decimals) f.elements.decimals.value = "";
+    formData("f-quick"); refreshQuick(); return;
+  }
+  const pick = e.target.closest("[data-pick]");
+  if (pick) { const [name, addr] = pick.dataset.pick.split("|"); setSwapField(name, addr); return; }
+  if (e.target.closest("[data-flip]")) {
+    const sf = swapForm(); if (!sf) return;
+    sf.f.elements.toToken.value = sf.from; setSwapField("fromToken", sf.to); return;
+  }
+  const pct = e.target.closest("[data-pct]");
+  if (pct) {
+    const sf = swapForm(); const info = sf && tokenInfo(st.selected, sf.chain, sf.from);
+    if (info?.row) {
+      sf.f.elements.amount.value = pctOf(info.row.t.balance, Number(pct.dataset.pct), info.row.t.decimals ?? 18);
+      if (dropSwapPending()) { formData("f-swap"); renderDetail(); } else formData("f-swap");
+    }
+    return;
+  }
+  const sell = e.target.closest("[data-sellall]");
+  if (sell) {
+    const [chainId, fromToken] = sell.dataset.sellall.split("|");
+    formCache[st.selected + "f-swap"] = { ...formCache[st.selected + "f-swap"], chainId, fromToken, toToken: "", amount: "" };
+    dropSwapPending();
+    st.tab = "swap"; renderDetail();
+    try { await ops.sellAll(); } catch { /* 已 toast */ }
+    return;
+  }
+  const item = e.target.closest(".item");
+  if (item) { st.selected = item.dataset.id; render(); return; }
+  const tab = e.target.closest("[data-tab]");
+  if (tab) { document.querySelectorAll("#tabBody form").forEach((f) => formData(f.id)); st.tab = tab.dataset.tab; renderDetail(); return; }
+  const chainf = e.target.closest("[data-chainf]");
+  if (chainf) { st.assetChain = st.assetChain === chainf.dataset.chainf ? "all" : chainf.dataset.chainf; refreshAssets(); return; }
+  const sort = e.target.closest("[data-sort]");
+  if (sort) {
+    const k = sort.dataset.sort;
+    if (prefs.sort === k) prefs.dir = -prefs.dir; else { prefs.sort = k; prefs.dir = k === "sym" ? 1 : -1; }
+    savePrefs(); refreshAssets(); return;
+  }
+  if (e.target.closest("[data-showall]")) {
+    e.preventDefault(); prefs.hideZero = prefs.hideDust = prefs.hideRisky = false; savePrefs(); refreshAssets(); return;
+  }
+  const copy = e.target.closest("[data-copy]");
+  if (copy) { copyText(copy.dataset.copy); return; }
+  const sw = e.target.closest("[data-swapfrom]");
+  if (sw) {
+    const [chainId, fromToken] = sw.dataset.swapfrom.split("|");
+    formCache[st.selected + "f-swap"] = { ...formCache[st.selected + "f-swap"], chainId, fromToken, toToken: "", amount: "" };
+    dropSwapPending();
+    st.tab = "swap"; renderDetail(); return;
+  }
+  const op = e.target.closest("[data-op]");
+  if (op && ops[op.dataset.op]) {
+    op.disabled = true;
+    try { await ops[op.dataset.op](); } catch { /* 已 toast */ } finally { op.disabled = false; }
+  }
+});
+
+document.addEventListener("input", (e) => {
+  if (e.target.id === "assetSearch") { st.assetQ = e.target.value; refreshAssets(); }
+  if (e.target.form?.id === "f-swap" && /^(fromToken|toToken)$/.test(e.target.name)) refreshSwapDynamic();
+  if (e.target.form?.id === "f-quick" && /^(token|spender)$/.test(e.target.name)) refreshQuick();
+});
+document.addEventListener("change", (e) => {
+  if (e.target.form?.id === "f-swap" && e.target.name === "chainId") {
+    // 换链后代币地址不再适用：卖出默认原生币，清空买入和数量
+    const f = e.target.form;
+    f.elements.fromToken.value = nativeOf(e.target.value); f.elements.toToken.value = ""; f.elements.amount.value = "";
+    dropSwapPending();
+    formData("f-swap"); renderDetail(); return;
+  }
+  if (e.target.form?.id === "f-quick" && /^(fn|chainId)$/.test(e.target.name)) {
+    // 换链后代币和 spender 不再适用；换函数要显示 / 隐藏数量
+    if (e.target.name === "chainId") { e.target.form.elements.token.value = ""; e.target.form.elements.spender.value = ""; }
+    formData("f-quick"); renderDetail(); return;
+  }
+  const k = e.target.dataset?.pref;
+  if (k) { prefs[k] = e.target.checked; savePrefs(); refreshAssets(); }
+});
+
+$("newBtn").onclick = async () => {
+  try { const s = await send("session.create", null, { label: $("newLabel").value.trim() || undefined }); $("newLabel").value = ""; st.selected = s.id; render(); }
+  catch (e) { toast(e.message, true); }
+};
+$("tokenBtn").onclick = () => { token = $("tokenInput").value.trim(); if (token) { try { sessionStorage.setItem("baw-token", token); } catch {} connect(); } };
+
+readToken();
+if (token) connect(); else $("auth").hidden = false;
+window.addEventListener("hashchange", () => {
+  readToken();
+  if (token && !polling) connect();
+});
+</script>
+</body>
+</html>

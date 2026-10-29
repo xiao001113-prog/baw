@@ -1,0 +1,7 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    { "name": "mock", "runtimeExecutable": "/Users/meme/Documents/rust/baw/target/debug/examples/mock_binance", "runtimeArgs": ["127.0.0.1:18080"], "port": 18080 },
+    { "name": "baw", "runtimeExecutable": "/Users/meme/Documents/rust/baw/target/debug/baw-rs", "runtimeArgs": ["--base-url", "http://127.0.0.1:18080", "--data-dir", "/tmp/baw-rs-demo", "--poll-ms", "1500"], "port": 8787 }
+  ]
+}

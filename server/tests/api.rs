@@ -261,6 +261,16 @@ async fn multi_session_end_to_end() {
         s.exec_timing = None;
     }
 
+    // 调用方中途断开：inflight 计数要减回去，也不能卡住后面的交易
+    let p = json!({ "method": "contract.call", "session": b, "params": { "chainId": 56, "to": "0x55d398326f99059ff775485246999027b3197955", "inputData": "0x" } });
+    let r = c.http.post(&c.url).bearer_auth(&c.token).json(&p).timeout(Duration::from_millis(30)).send().await;
+    assert!(r.unwrap_err().is_timeout());
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    let l = c.ok("session.list", None, json!({})).await;
+    assert_eq!(l.as_array().unwrap().iter().find(|s| s["id"] == b).unwrap()["inflight"], 0, "inflight leaked after client disconnect");
+    let r = c.ok("contract.call", Some(&b), json!({ "chainId": 56, "to": "0x55d398326f99059ff775485246999027b3197955", "inputData": "0x" })).await;
+    assert_eq!(r["execute"]["status"], "BROADCASTED");
+
     // retry 模式：execute 不加锁，351716 时复用 requestId 重试，最终全部成功
     let tasks: Vec<_> = (0..6)
         .map(|_| {

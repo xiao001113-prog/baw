@@ -343,10 +343,18 @@ impl Session {
 
     /// 包装一次对外操作：计入 inflight、资金类操作串行、记录 last_op。
     pub async fn track<T>(&self, method: &str, mutating: bool, fut: impl Future<Output = Result<T>>) -> Result<T> {
+        // 调用方断开时这个 future 会被直接丢弃，所以用 Drop 减计数
+        struct Inflight<'a>(&'a AtomicU32);
+        impl Drop for Inflight<'_> {
+            fn drop(&mut self) {
+                self.0.fetch_sub(1, Ordering::Relaxed);
+            }
+        }
         self.inflight.fetch_add(1, Ordering::Relaxed);
+        let inflight = Inflight(&self.inflight);
         let started = Instant::now();
         let result = if mutating { self.serial(fut).await } else { fut.await };
-        self.inflight.fetch_sub(1, Ordering::Relaxed);
+        drop(inflight);
         let op = LastOp {
             method: method.to_string(),
             ok: result.is_ok(),

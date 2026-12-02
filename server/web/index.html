@@ -398,7 +398,7 @@ function headHtml(s) {
 
 function renderHead() { const s = cur(); const h = $("head"); if (s && h) h.innerHTML = headHtml(s); }
 
-const TABS = [["assets", "资产"], ["swap", "兑换"], ["limit", "限价单"], ["contract", "合约调用"], ["query", "订单 / 交易"], ["log", "日志"]];
+const TABS = [["assets", "资产"], ["transfer", "转账"], ["swap", "兑换"], ["limit", "限价单"], ["contract", "合约调用"], ["query", "订单 / 交易"], ["log", "日志"]];
 
 function renderDetail() {
   const s = cur();
@@ -410,6 +410,7 @@ function renderDetail() {
   restoreForm();
   if (st.tab === "swap") refreshSwapDynamic();
   if (st.tab === "contract") refreshQuick();
+  if (st.tab === "transfer") refreshTransfer();
 }
 
 const chainSel = (name, v = "56") => `<select name="${name}">${CHAINS.map(([id, n]) => `<option value="${id}" ${id === v ? "selected" : ""}>${n} (${id})</option>`).join("")}</select>`;
@@ -454,6 +455,9 @@ function tabBody(s) {
         <button type="button" data-op="limitList">查询限价单</button></div>
         <div class="grid" style="margin-top:12px">${field("strategyId", inp("strategyId"))}</div>
         <div class="btns"><button type="button" class="danger" data-op="limitCancel">撤销</button></div></form>${out("limit")}`;
+    case "transfer":
+      if (!st.results[s.id + "balance"] && !st.assetLoading.has(s.id)) queueMicrotask(() => loadBalance(s.id));
+      return `${transferForm(s)}<div id="tr-confirm">${p.transfer ? ccConfirm(p.transfer, { title: "确认转账", exec: "transferExec", drop: "transferDrop", extra: p.transfer.desc }) : ""}</div>${out("transfer")}`;
     case "contract":
       if (!st.results[s.id + "balance"] && !st.assetLoading.has(s.id)) queueMicrotask(() => loadBalance(s.id));
       return `${quickForm(s)}<form id="f-contract"><div class="grid">
@@ -817,17 +821,82 @@ function buildQuick() {
   return { chainId: f.chainId, to: f.token, inputData: fn.selector + encAddr("被授权地址", f.spender) + word(units.toString(16)) };
 }
 
-function ccConfirm(c) {
+// ---------- 转账：走 contract-call（AW/transfer 要求收款地址在 App 地址簿里）----------
+function transferForm(s) {
+  const q = formCache[s.id + "f-transfer"] || {};
+  const chain = q.chainId || "56";
+  return `<form id="f-transfer"><div class="grid">${field("链", chainSel("chainId", chain))}</div>
+    <div class="swapbox">
+      <div>${field("代币", inp("token", "代币合约地址，或点下方快捷选择", nativeOf(chain)))}<div class="hint" id="thint-token"></div><div class="picks" id="tpicks-token"></div></div>
+      <div>${field("收款地址", inp("recipient", "0x..."))}<div class="hint" id="thint-recipient"></div></div>
+      <div class="grid">${field("数量", inp("amount", "如 100"))}${field("精度 decimals", inp("decimals", "持仓代币自动识别"))}</div>
+    </div>
+    <div class="btns"><button type="button" class="primary" data-op="transferPreview">预览（模拟）</button><button type="button" data-op="transferAll">全部余额</button></div></form>`;
+}
+
+const heldDecimals = (sid, chain, token) => assetRows(sid).find((r) => r.t.binanceChainId === chain && sameAddr(r.t.contractAddress, token))?.t.decimals;
+
+/** 刷新转账的提示和快捷选择，不重建表单。 */
+function refreshTransfer() {
+  const f = $("f-transfer"); if (!f) return;
+  const sid = st.selected, chain = f.elements.chainId.value;
+  const token = f.elements.token.value.trim(), recipient = f.elements.recipient.value.trim();
+  const chip = (label, a, title = "") =>
+    `<button type="button" class="chip ${sameAddr(a, token) ? "on" : ""}" data-tpick="${esc(a)}" title="${esc(title)}">${esc(label)}</button>`;
+  const common = COMMON_TOKENS[chain] || [];
+  const held = heldOn(sid, chain).filter((r) => !common.some(([, a]) => sameAddr(a, r.t.contractAddress))).slice(0, 8);
+  $("tpicks-token").innerHTML = common.map(([sym, a]) => chip(sym, a)).join("")
+    + (held.length ? `<span class="sep">持仓</span>${held.map((r) => chip(r.t.symbol, r.t.contractAddress, r.t.name)).join("")}` : "");
+  const info = token && tokenInfo(sid, chain, token);
+  const dec = heldDecimals(sid, chain, token) ?? (info?.native ? 18 : undefined);
+  $("thint-token").innerHTML = chain === "CT_501" ? `<span class="b-bad">面板转账暂不支持 Solana</span>` : !token ? ""
+    : info ? `<b>${esc(info.symbol)}</b>${info.native ? " · 原生币" : ""}${info.row ? ` · 余额 ${fmtNum(info.row.t.balance)}` : " · 无余额"}${dec != null ? ` · 精度 ${dec}` : ""}`
+    : `<span class="b-warn">未识别的代币，请核对地址</span>`;
+  const self = st.sessions.get(sid)?.addresses.find((a) => a.binanceChainId === chain)?.address;
+  $("thint-recipient").innerHTML = !recipient ? ""
+    : !/^0x[0-9a-fA-F]{40}$/.test(recipient) ? `<span class="b-bad">不是有效的 EVM 地址</span>`
+    : sameAddr(recipient, self) ? `<span class="b-warn">这是当前钱包自己的地址</span>` : "";
+  f.elements.decimals.placeholder = dec != null ? `${dec}（自动）` : "非持仓代币需要手填";
+}
+
+/** 表单 → contract.preview 参数，以及确认框里的说明（金额、收款地址按表单原样显示）。 */
+function buildTransfer() {
+  const f = formData("f-transfer"), sid = st.selected;
+  if (f.chainId === "CT_501") throw new Error("面板转账暂不支持 Solana");
+  const to = encAddr("收款地址", f.recipient);
+  if (/^0+$/.test(to)) throw new Error("收款地址不能是零地址");
+  const native = sameAddr(f.token, nativeOf(f.chainId));
+  if (!native) encAddr("代币合约", f.token);
+  if (sameAddr(f.recipient, f.token)) throw new Error("收款地址不能是代币合约本身");
+  const dec = f.decimals !== "" ? Number(f.decimals) : heldDecimals(sid, f.chainId, f.token) ?? (native ? 18 : undefined);
+  if (!Number.isInteger(dec) || dec < 0 || dec > 36) throw new Error("请填写代币精度 decimals");
+  const units = toUnits(f.amount, dec);
+  if (units === 0n) throw new Error("转账数量必须大于 0");
+  const symbol = tokenInfo(sid, f.chainId, f.token)?.symbol || short(f.token);
+  const desc = `<div style="margin-top:6px">转出 <b>${esc(f.amount)} ${esc(symbol)}</b> → <span class="mono">${esc(f.recipient)}</span></div>`;
+  const params = native
+    ? { chainId: f.chainId, to: f.recipient, value: units.toString(), inputData: "0x" }
+    : { chainId: f.chainId, to: f.token, inputData: "0xa9059cbb" + to + word(units.toString(16)) };
+  return { params, desc };
+}
+
+/** 表单改动后，之前的预览不再对应表单内容，撤掉确认框。 */
+function dropTransferPending() {
+  if (st.pending[st.selected]?.transfer) delete st.pending[st.selected].transfer;
+  const c = $("tr-confirm"); if (c) c.innerHTML = "";
+}
+
+function ccConfirm(c, o = {}) {
   const sim = c.preview.simulationResult || {};
   const changes = sim.balanceChanges || [];
   const risks = c.preview.risks || {};
   const riskCount = (risks.riskDetails || []).length + (risks.riskBehaviors || []).length;
-  return `<div class="confirm"><b>确认执行合约调用</b> <span class="muted">requestId ${esc(c.preview.requestId)} · ${fmtTime(c.preview.expiresAt)} 前有效</span>
+  return `<div class="confirm"><b>${o.title || "确认执行合约调用"}</b> <span class="muted">requestId ${esc(c.preview.requestId)} · ${fmtTime(c.preview.expiresAt)} 前有效</span>${o.extra || ""}
     <table style="margin-top:8px"><tr><th>资产变化</th><th class="num">change</th><th>owner</th></tr>
     ${changes.map((b) => `<tr><td class="mono">${b.contractAddress === NATIVE ? "原生币" : esc(short(b.contractAddress))}</td><td class="num">${esc(b.change)}</td><td class="mono">${esc(short(b.owner))}</td></tr>`).join("") || "<tr><td class='muted'>无资产变化</td></tr>"}</table>
     <div style="margin-top:6px">${riskCount ? `<span class="err">风险提示 ${riskCount} 项，请查看下方 JSON</span>` : `<span class="muted">无风险提示</span>`}
     ${c.preview.requireConfirmation ? ` · <b>执行后需在 App 中确认</b>` : ""}</div>
-    <div class="btns"><button class="primary" data-op="ccExec">确认执行</button><button data-op="ccDrop">取消</button></div></div>`;
+    <div class="btns"><button class="primary" data-op="${o.exec || "ccExec"}">确认执行</button><button data-op="${o.drop || "ccDrop"}">取消</button></div></div>`;
 }
 
 // 重新渲染后恢复表单内容
@@ -923,6 +992,32 @@ const ops = {
     f.elements.value.value = ""; f.elements.unsignedTx.value = "";
     await ops.ccPreview();
   },
+  async transferPreview() {
+    let q;
+    try { q = buildTransfer(); } catch (e) { return toast(e.message, true); }
+    const sid = st.selected;
+    dropTransferPending();
+    const preview = await call("transfer", "contract.preview", q.params);
+    st.pending[sid] = { ...st.pending[sid], transfer: { preview, desc: q.desc } }; renderDetail();
+  },
+  async transferExec() {
+    const c = st.pending[st.selected]?.transfer; if (!c) return;
+    delete st.pending[st.selected].transfer;
+    const r = await call("transfer", "contract.execute", { requestId: c.preview.requestId });
+    delete st.results[st.selected + "balance"]; // 余额已变，重新加载（渲染转账页时触发）
+    renderDetail();
+    toast(r.status === "PENDING_CONFIRMATION" ? "已提交，请在 Binance App 中确认" : `已广播 ${short(r.txHash)}`);
+  },
+  transferDrop() { delete st.pending[st.selected].transfer; renderDetail(); },
+  /** 数量填满余额（仍需预览并确认）。 */
+  async transferAll() {
+    const f = formData("f-transfer");
+    const info = tokenInfo(st.selected, f.chainId, f.token);
+    if (!info?.row) return toast("没有该代币的余额", true);
+    if (info.native && !(await ask({ title: "转出全部原生币？", message: "全部转出后没有余额支付 Gas，模拟通常会失败。建议手动留一些。", ok: "继续" }))) return;
+    $("f-transfer").elements.amount.value = pctOf(info.row.t.balance, 100, info.row.t.decimals ?? 18);
+    formData("f-transfer"); dropTransferPending();
+  },
   txStatus() { const f = formData("f-query"); return call("query", "tx.status", { chainId: f.chainId, txHash: f.txHash }); },
   marketOrders() { const f = formData("f-query"); return call("query", "swap.orders", f.orderId ? { orderId: f.orderId } : { chainId: f.chainId }); },
   historyPending() { return call("query", "tx.history", { kind: "pending" }); },
@@ -956,6 +1051,11 @@ document.addEventListener("click", async (e) => {
     const f = $("f-quick"); f.elements[name].value = addr;
     if (name === "token" && f.elements.decimals) f.elements.decimals.value = "";
     formData("f-quick"); refreshQuick(); return;
+  }
+  const tpick = e.target.closest("[data-tpick]");
+  if (tpick) {
+    const f = $("f-transfer"); f.elements.token.value = tpick.dataset.tpick; f.elements.decimals.value = ""; f.elements.amount.value = "";
+    formData("f-transfer"); dropTransferPending(); refreshTransfer(); return;
   }
   const pick = e.target.closest("[data-pick]");
   if (pick) { const [name, addr] = pick.dataset.pick.split("|"); setSwapField(name, addr); return; }
@@ -1016,6 +1116,7 @@ document.addEventListener("input", (e) => {
   if (e.target.id === "assetSearch") { st.assetQ = e.target.value; refreshAssets(); }
   if (e.target.form?.id === "f-swap" && /^(fromToken|toToken)$/.test(e.target.name)) refreshSwapDynamic();
   if (e.target.form?.id === "f-quick" && /^(token|spender)$/.test(e.target.name)) refreshQuick();
+  if (e.target.form?.id === "f-transfer") { formData("f-transfer"); dropTransferPending(); refreshTransfer(); }
 });
 document.addEventListener("change", (e) => {
   if (e.target.form?.id === "f-swap" && e.target.name === "chainId") {
@@ -1029,6 +1130,12 @@ document.addEventListener("change", (e) => {
     // 换链后代币和 spender 不再适用；换函数要显示 / 隐藏数量
     if (e.target.name === "chainId") { e.target.form.elements.token.value = ""; e.target.form.elements.spender.value = ""; }
     formData("f-quick"); renderDetail(); return;
+  }
+  if (e.target.form?.id === "f-transfer" && e.target.name === "chainId") {
+    // 换链后代币和数量不再适用；收款地址保留（EVM 链地址通用）
+    const f = e.target.form;
+    f.elements.token.value = nativeOf(e.target.value); f.elements.amount.value = ""; f.elements.decimals.value = "";
+    formData("f-transfer"); dropTransferPending(); renderDetail(); return;
   }
   const k = e.target.dataset?.pref;
   if (k) { prefs[k] = e.target.checked; savePrefs(); refreshAssets(); }
